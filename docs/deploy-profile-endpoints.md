@@ -8,7 +8,7 @@ This guide covers deploying the new profile and booking history endpoints to AWS
 - Lambda functions already deployed:
   - `GetUserProfileHandler`
   - `GetStudentBookingsHandler`
-- API Gateway REST API created (ID: b7qa2tmqhg)
+- API Gateway REST API created (ID: YOUR_API_ID)
 
 ## Step 1: Create API Gateway Resources
 
@@ -16,14 +16,14 @@ This guide covers deploying the new profile and booking history endpoints to AWS
 ```bash
 # Get the root resource ID
 ROOT_ID=$(aws apigateway get-resources \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --query 'items[?path==`/`].id' \
   --output text)
 
 # Create /profile resource
 PROFILE_RESOURCE_ID=$(aws apigateway create-resource \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --parent-id $ROOT_ID \
   --path-part profile \
@@ -37,14 +37,14 @@ echo "Profile Resource ID: $PROFILE_RESOURCE_ID"
 ```bash
 # Get /bookings resource ID (should already exist)
 BOOKINGS_RESOURCE_ID=$(aws apigateway get-resources \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --query 'items[?pathPart==`bookings`].id' \
   --output text)
 
 # Create /bookings/history resource
 HISTORY_RESOURCE_ID=$(aws apigateway create-resource \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --parent-id $BOOKINGS_RESOURCE_ID \
   --path-part history \
@@ -60,7 +60,7 @@ echo "History Resource ID: $HISTORY_RESOURCE_ID"
 ```bash
 # Create GET method
 aws apigateway put-method \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method GET \
@@ -76,7 +76,7 @@ PROFILE_LAMBDA_ARN=$(aws lambda get-function \
 
 # Create Lambda integration
 aws apigateway put-integration \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method GET \
@@ -90,7 +90,7 @@ aws lambda add-permission \
   --statement-id apigateway-profile-get \
   --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
-  --source-arn "arn:aws:execute-api:ap-south-1:*:b7qa2tmqhg/*/GET/profile" \
+  --source-arn "arn:aws:execute-api:ap-south-1:*:YOUR_API_ID/*/GET/profile" \
   --region ap-south-1
 ```
 
@@ -98,7 +98,7 @@ aws lambda add-permission \
 ```bash
 # Create GET method
 aws apigateway put-method \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method GET \
@@ -114,7 +114,7 @@ HISTORY_LAMBDA_ARN=$(aws lambda get-function \
 
 # Create Lambda integration
 aws apigateway put-integration \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method GET \
@@ -128,7 +128,7 @@ aws lambda add-permission \
   --statement-id apigateway-history-get \
   --action lambda:InvokeFunction \
   --principal apigateway.amazonaws.com \
-  --source-arn "arn:aws:execute-api:ap-south-1:*:b7qa2tmqhg/*/GET/bookings/history" \
+  --source-arn "arn:aws:execute-api:ap-south-1:*:YOUR_API_ID/*/GET/bookings/history" \
   --region ap-south-1
 ```
 
@@ -138,7 +138,7 @@ aws lambda add-permission \
 ```bash
 # Create OPTIONS method
 aws apigateway put-method \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method OPTIONS \
@@ -146,7 +146,7 @@ aws apigateway put-method \
 
 # Create mock integration for OPTIONS
 aws apigateway put-integration \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method OPTIONS \
@@ -155,7 +155,7 @@ aws apigateway put-integration \
 
 # Create method response
 aws apigateway put-method-response \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method OPTIONS \
@@ -167,7 +167,7 @@ method.response.header.Access-Control-Allow-Origin=true
 
 # Create integration response
 aws apigateway put-integration-response \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $PROFILE_RESOURCE_ID \
   --http-method OPTIONS \
@@ -182,7 +182,7 @@ method.response.header.Access-Control-Allow-Origin="'*'"
 ```bash
 # Create OPTIONS method
 aws apigateway put-method \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method OPTIONS \
@@ -190,7 +190,7 @@ aws apigateway put-method \
 
 # Create mock integration for OPTIONS
 aws apigateway put-integration \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method OPTIONS \
@@ -199,7 +199,7 @@ aws apigateway put-integration \
 
 # Create method response
 aws apigateway put-method-response \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method OPTIONS \
@@ -211,7 +211,7 @@ method.response.header.Access-Control-Allow-Origin=true
 
 # Create integration response
 aws apigateway put-integration-response \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --resource-id $HISTORY_RESOURCE_ID \
   --http-method OPTIONS \
@@ -227,14 +227,14 @@ method.response.header.Access-Control-Allow-Origin="'*'"
 ```bash
 # Deploy to dev stage
 aws apigateway create-deployment \
-  --rest-api-id b7qa2tmqhg \
+  --rest-api-id YOUR_API_ID \
   --region ap-south-1 \
   --stage-name dev \
   --description "Added profile and booking history endpoints"
 
 echo "Deployment complete!"
-echo "Profile endpoint: https://b7qa2tmqhg.execute-api.ap-south-1.amazonaws.com/dev/profile"
-echo "History endpoint: https://b7qa2tmqhg.execute-api.ap-south-1.amazonaws.com/dev/bookings/history"
+echo "Profile endpoint: https://YOUR_API_ID.execute-api.ap-south-1.amazonaws.com/dev/profile"
+echo "History endpoint: https://YOUR_API_ID.execute-api.ap-south-1.amazonaws.com/dev/bookings/history"
 ```
 
 ## Step 5: Test Endpoints
@@ -243,7 +243,7 @@ echo "History endpoint: https://b7qa2tmqhg.execute-api.ap-south-1.amazonaws.com/
 ```bash
 # Replace YOUR_AUTH_TOKEN with actual token
 curl -X GET \
-  https://b7qa2tmqhg.execute-api.ap-south-1.amazonaws.com/dev/profile \
+  https://YOUR_API_ID.execute-api.ap-south-1.amazonaws.com/dev/profile \
   -H "Authorization: Bearer YOUR_AUTH_TOKEN" \
   -H "Content-Type: application/json"
 ```
@@ -252,7 +252,7 @@ curl -X GET \
 ```bash
 # Replace YOUR_AUTH_TOKEN with actual token
 curl -X GET \
-  https://b7qa2tmqhg.execute-api.ap-south-1.amazonaws.com/dev/bookings/history \
+  https://YOUR_API_ID.execute-api.ap-south-1.amazonaws.com/dev/bookings/history \
   -H "Authorization: Bearer YOUR_AUTH_TOKEN" \
   -H "Content-Type: application/json"
 ```

@@ -3,7 +3,7 @@
 ## Prerequisites
 ```bash
 export AWS_REGION="ap-south-1"
-export API_ID="b7qa2tmqhg"
+export API_ID="YOUR_API_ID"
 export AWS_ACCOUNT_ID="YOUR_ACCOUNT_ID"
 export RDS_ENDPOINT="your-rds-endpoint.rds.amazonaws.com"
 export DB_PASSWORD="your-db-password"
@@ -15,7 +15,7 @@ export DB_PASSWORD="your-db-password"
 
 ```bash
 # Connect and run migration
-mysql -h $RDS_ENDPOINT -u admin -p$DB_PASSWORD campusbus < operator-backend-schema.sql
+mysql -h $RDS_ENDPOINT -u admin -p$DB_PASSWORD campusbus < db/operator-schema.sql
 
 # Verify
 mysql -h $RDS_ENDPOINT -u admin -p$DB_PASSWORD campusbus -e "

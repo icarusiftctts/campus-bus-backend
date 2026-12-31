@@ -41,12 +41,12 @@ mysqldump -h your-rds-endpoint -u admin -p campusbus > backup_before_routes.sql
 
 ### Step 2: Apply Schema Changes
 ```bash
-mysql -h your-rds-endpoint -u admin -p campusbus < database-schema-update.sql
+mysql -h your-rds-endpoint -u admin -p campusbus < db/trips-schema-update.sql
 ```
 
 ### Step 3: Seed Actual Routes
 ```bash
-mysql -h your-rds-endpoint -u admin -p campusbus < seed-actual-routes.sql
+mysql -h your-rds-endpoint -u admin -p campusbus < db/seed-routes.sql
 ```
 
 ### Step 4: Rebuild and Deploy Backend

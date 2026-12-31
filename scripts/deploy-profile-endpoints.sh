@@ -5,7 +5,7 @@
 
 set -e
 
-API_ID="b7qa2tmqhg"
+API_ID="${API_ID:?set API_ID to your API Gateway REST API id}"
 REGION="ap-south-1"
 
 echo "=========================================="
