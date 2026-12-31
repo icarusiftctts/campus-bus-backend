@@ -78,6 +78,10 @@ scripts/          Deployment helpers
 - The QR scan and trip creation endpoints need role checks before a public launch.
 - Blocked students cannot book, but nothing issues no-show penalties automatically yet.
 
+## License
+
+[MIT](LICENSE)
+
 ## Author
 
 [Praneel Dev](https://github.com/icarusiftctts)
