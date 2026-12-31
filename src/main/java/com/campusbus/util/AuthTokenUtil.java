@@ -5,6 +5,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -12,8 +13,8 @@ import java.util.Map;
 
 public class AuthTokenUtil {
     
-    private static final String AUTH_SECRET_KEY = System.getenv().getOrDefault("AUTH_SECRET_KEY", "campusbus-auth-secret-key-minimum-256-bits-required-for-hmac256-algorithm");
-    private static final SecretKey key = Keys.hmacShaKeyFor(AUTH_SECRET_KEY.getBytes());
+    private static final String AUTH_SECRET_KEY = Secrets.require("AUTH_SECRET_KEY");
+    private static final SecretKey key = Keys.hmacShaKeyFor(AUTH_SECRET_KEY.getBytes(StandardCharsets.UTF_8));
     
     public static String generateAuthToken(String studentId, String email) {
         Instant now = Instant.now();

@@ -117,6 +117,16 @@
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<environmentVariables>
+						<AUTH_SECRET_KEY>test-only-auth-key-0123456789-0123456789</AUTH_SECRET_KEY>
+						<QR_SECRET_KEY>test-only-qr-key-0123456789-0123456789</QR_SECRET_KEY>
+					</environmentVariables>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>
 				<version>3.5.0</version>
 				<configuration>

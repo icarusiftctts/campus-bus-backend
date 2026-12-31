@@ -5,6 +5,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -12,8 +13,8 @@ import java.util.Map;
 
 public class QRCodeGenerator {
     
-    private static final String SECRET_KEY = System.getenv().getOrDefault("QR_SECRET_KEY", "campusbus-qr-secret-key-minimum-256-bits-required-for-hmac256-algorithm");
-    private static final SecretKey key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes());
+    private static final String SECRET_KEY = Secrets.require("QR_SECRET_KEY");
+    private static final SecretKey key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
     
     public static String generateQRToken(String bookingId, String tripId, String studentId) {
         Instant now = Instant.now();
