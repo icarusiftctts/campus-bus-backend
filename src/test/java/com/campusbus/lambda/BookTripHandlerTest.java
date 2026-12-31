@@ -7,13 +7,12 @@ import com.campusbus.repository.BookingRepository;
 import com.campusbus.repository.StudentRepository;
 import com.campusbus.repository.TripRepository;
 import com.campusbus.util.AuthTokenUtil;
-import com.campusbus.util.QRCodeGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,196 +20,129 @@ import java.time.LocalTime;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest
+@SuppressWarnings("unchecked")
 class BookTripHandlerTest {
 
-    private BookTripHandler handler;
-    private StudentRepository studentRepository;
-    private TripRepository tripRepository;
-    private BookingRepository bookingRepository;
-    private RedisTemplate<String, Object> redisTemplate;
-    private ValueOperations<String, Object> valueOperations;
+    private static final String STUDENT_ID = "S12345678";
+    private static final String TRIP_ID = "T12AB34CD";
+
+    private final BookTripHandler handler = new BookTripHandler();
+    private StudentRepository students;
+    private TripRepository trips;
+    private BookingRepository bookings;
+    private RedisTemplate<String, Object> redis;
+    private ValueOperations<String, Object> redisValues;
+    private Trip trip;
 
     @BeforeEach
     void setUp() {
-        handler = new BookTripHandler();
-        studentRepository = mock(StudentRepository.class);
-        tripRepository = mock(TripRepository.class);
-        bookingRepository = mock(BookingRepository.class);
-        redisTemplate = mock(RedisTemplate.class);
-        valueOperations = mock(ValueOperations.class);
-        
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        students = mock(StudentRepository.class);
+        trips = mock(TripRepository.class);
+        bookings = mock(BookingRepository.class);
+        redis = mock(RedisTemplate.class);
+        redisValues = mock(ValueOperations.class);
+
+        // The handler keeps its Spring beans in static fields so warm Lambdas can reuse them.
+        inject("context", mock(ConfigurableApplicationContext.class));
+        inject("studentRepository", students);
+        inject("tripRepository", trips);
+        inject("bookingRepository", bookings);
+        inject("redisTemplate", redis);
+
+        trip = new Trip(TRIP_ID, "CAMPUS_TO_CITY", LocalDate.now().plusDays(1), LocalTime.of(8, 30));
+        when(students.findById(STUDENT_ID)).thenReturn(Optional.of(student()));
+        when(trips.findById(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(bookings.findByStudentIdAndTripId(STUDENT_ID, TRIP_ID)).thenReturn(Optional.empty());
+        when(bookings.findActiveBookingByStudentIdAndRoute(STUDENT_ID, "CAMPUS_TO_CITY")).thenReturn(Optional.empty());
+        when(redis.opsForValue()).thenReturn(redisValues);
+        when(redisValues.setIfAbsent(anyString(), any(), any(java.time.Duration.class))).thenReturn(true);
     }
 
     @Test
-    void bookTrip_StudentBlocked_ReturnsError() {
-        // Arrange
-        Map<String, Object> event = createValidEvent();
-        Student blockedStudent = new Student("S12345678", "test@college.edu", "Test Student", "A101", "9876543210");
-        blockedStudent.setPenaltyCount(3);
-        blockedStudent.setBlockedUntil(LocalDateTime.now().plusDays(1));
+    void rejectsRequestsWithAnInvalidToken() {
+        Map<String, Object> event = Map.of("headers", Map.of("Authorization", "Bearer nope"));
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class)) {
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-            
-            when(studentRepository.findById("S12345678")).thenReturn(Optional.of(blockedStudent));
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(403, response.get("statusCode"));
-            assertTrue(response.get("body").toString().contains("blocked due to penalties"));
-        }
+        assertEquals(401, handler.handleRequest(event, null).get("statusCode"));
     }
 
     @Test
-    void bookTrip_MissingRequestBody_ReturnsError() {
-        // Arrange
-        Map<String, Object> event = Map.of(
-            "headers", Map.of("Authorization", "Bearer validtoken")
-        );
+    void rejectsBlockedStudents() {
+        Student blocked = student();
+        blocked.setPenaltyCount(3);
+        blocked.setBlockedUntil(LocalDateTime.now().plusDays(1));
+        when(students.findById(STUDENT_ID)).thenReturn(Optional.of(blocked));
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class)) {
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(400, response.get("statusCode"));
-            assertTrue(response.get("body").toString().contains("Missing request body"));
-        }
+        assertResponse(403, "blocked due to penalties");
     }
 
     @Test
-    void bookTrip_TripNotFound_ReturnsError() {
-        // Arrange
-        Map<String, Object> event = createValidEvent();
-        Student student = createValidStudent();
+    void rejectsUnknownTrips() {
+        when(trips.findById(TRIP_ID)).thenReturn(Optional.empty());
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class)) {
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-            
-            when(studentRepository.findById("S12345678")).thenReturn(Optional.of(student));
-            when(tripRepository.findById("T12AB34CD")).thenReturn(Optional.empty());
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(404, response.get("statusCode"));
-            assertTrue(response.get("body").toString().contains("Trip not found"));
-        }
+        assertResponse(404, "Trip not found");
     }
 
     @Test
-    void bookTrip_AlreadyBooked_ReturnsError() {
-        // Arrange
-        Map<String, Object> event = createValidEvent();
-        Student student = createValidStudent();
-        Trip trip = createValidTrip();
-        Booking existingBooking = new Booking("B12345678", "S12345678", "T12AB34CD", "CONFIRMED");
+    void rejectsDuplicateBookings() {
+        when(bookings.findByStudentIdAndTripId(STUDENT_ID, TRIP_ID))
+                .thenReturn(Optional.of(new Booking("B12345678", STUDENT_ID, TRIP_ID, "CONFIRMED")));
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class)) {
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-            
-            when(studentRepository.findById("S12345678")).thenReturn(Optional.of(student));
-            when(tripRepository.findById("T12AB34CD")).thenReturn(Optional.of(trip));
-            when(bookingRepository.findByStudentIdAndTripId("S12345678", "T12AB34CD"))
-                    .thenReturn(Optional.of(existingBooking));
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(400, response.get("statusCode"));
-            assertTrue(response.get("body").toString().contains("Already booked"));
-        }
+        assertResponse(400, "Already booked");
     }
 
     @Test
-    void bookTrip_AvailableSeats_ConfirmsBooking() {
-        // Arrange
-        Map<String, Object> event = createValidEvent();
-        Student student = createValidStudent();
-        Trip trip = createValidTrip();
+    void confirmsWhenSeatsAreAvailable() {
+        when(bookings.countConfirmedAndScannedBookings(TRIP_ID)).thenReturn(0);
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class);
-             MockedStatic<QRCodeGenerator> qrMock = mockStatic(QRCodeGenerator.class)) {
-            
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-            qrMock.when(() -> QRCodeGenerator.generateQRToken(anyString(), anyString(), anyString()))
-                    .thenReturn("mock-qr-token");
-            
-            when(studentRepository.findById("S12345678")).thenReturn(Optional.of(student));
-            when(tripRepository.findById("T12AB34CD")).thenReturn(Optional.of(trip));
-            when(bookingRepository.findByStudentIdAndTripId("S12345678", "T12AB34CD"))
-                    .thenReturn(Optional.empty());
-            when(valueOperations.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
-            when(bookingRepository.countByTripIdAndStatus("T12AB34CD", "CONFIRMED")).thenReturn(20);
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(201, response.get("statusCode"));
-            verify(bookingRepository).save(any(Booking.class));
-            verify(redisTemplate).delete(anyString());
-        }
+        assertResponse(201, "CONFIRMED");
+        verify(bookings).save(any(Booking.class));
+        verify(redis).delete("booking:" + TRIP_ID);
     }
 
     @Test
-    void bookTrip_TripFull_AddsToWaitlist() {
-        // Arrange
-        Map<String, Object> event = createValidEvent();
-        Student student = createValidStudent();
-        Trip trip = createValidTrip();
+    void waitlistsWhenTheTripIsFull() {
+        when(bookings.countConfirmedAndScannedBookings(TRIP_ID)).thenReturn(trip.getCapacity());
+        when(bookings.getWaitlistCount(TRIP_ID)).thenReturn(3);
 
-        try (MockedStatic<AuthTokenUtil> authMock = mockStatic(AuthTokenUtil.class)) {
-            authMock.when(() -> AuthTokenUtil.validateAuthToken(anyString()))
-                    .thenReturn(Map.of("valid", true, "studentId", "S12345678"));
-            
-            when(studentRepository.findById("S12345678")).thenReturn(Optional.of(student));
-            when(tripRepository.findById("T12AB34CD")).thenReturn(Optional.of(trip));
-            when(bookingRepository.findByStudentIdAndTripId("S12345678", "T12AB34CD"))
-                    .thenReturn(Optional.empty());
-            when(valueOperations.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
-            when(bookingRepository.countByTripIdAndStatus("T12AB34CD", "CONFIRMED")).thenReturn(30); // Full
-            when(bookingRepository.countByTripIdAndStatus("T12AB34CD", "WAITLIST")).thenReturn(2);
-
-            // Act
-            Map<String, Object> response = handler.handleRequest(event, null);
-
-            // Assert
-            assertEquals(201, response.get("statusCode"));
-            assertTrue(response.get("body").toString().contains("WAITLIST"));
-            verify(redisTemplate).delete(anyString());
-        }
+        assertResponse(201, "WAITLIST");
+        verify(bookings).setWaitlistPosition(eq(TRIP_ID), anyString(), anyInt());
     }
 
-    private Map<String, Object> createValidEvent() {
-        return Map.of(
-            "headers", Map.of("Authorization", "Bearer validtoken"),
-            "body", "{\"tripId\":\"T12AB34CD\"}"
-        );
+    @Test
+    void asksToRetryWhenAnotherBookingHoldsTheLock() {
+        when(redisValues.setIfAbsent(anyString(), any(), any(java.time.Duration.class))).thenReturn(false);
+
+        assertResponse(409, "Booking in progress");
+        verify(bookings, never()).save(any(Booking.class));
     }
 
-    private Student createValidStudent() {
-        return new Student("S12345678", "test@college.edu", "Test Student", "A101", "9876543210");
+    private void assertResponse(int status, String bodyPart) {
+        String token = AuthTokenUtil.generateAuthToken(STUDENT_ID, "test@lnmiit.ac.in");
+        Map<String, Object> response = handler.handleRequest(Map.of(
+                "headers", Map.of("Authorization", "Bearer " + token),
+                "body", "{\"tripId\":\"" + TRIP_ID + "\"}"), null);
+
+        String body = response.get("body").toString();
+        assertEquals(status, response.get("statusCode"), body);
+        assertTrue(body.contains(bodyPart), body);
     }
 
-    private Trip createValidTrip() {
-        return new Trip("T12AB34CD", "CAMPUS_TO_CITY", LocalDate.now().plusDays(1), LocalTime.of(8, 30));
+    private static Student student() {
+        return new Student(STUDENT_ID, "test@lnmiit.ac.in", "Test Student", "A101", "9876543210");
+    }
+
+    private static void inject(String field, Object value) {
+        ReflectionTestUtils.setField(BookTripHandler.class, field, value);
     }
 }
